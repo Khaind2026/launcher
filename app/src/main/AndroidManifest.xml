@@ -17,6 +17,21 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".WidgetBoardActivity"
+            android:exported="false"
+            android:label="Widget Board" />
+
+        <service
+            android:name=".CoverNotificationListener"
+            android:label="DuyKhai Cover - Thông báo"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".CoverLaunchAccessibility"
             android:label="DuyKhai Cover Launcher"
