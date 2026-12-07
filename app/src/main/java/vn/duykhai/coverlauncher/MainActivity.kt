@@ -63,8 +63,10 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(12))
         })
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        nav.addView(navButton("ỨNG DỤNG", "apps"), LinearLayout.LayoutParams(0, dp(42), 1f))
-        nav.addView(navButton("MÀN HÌNH", "display"), LinearLayout.LayoutParams(0, dp(42), 1f))
+        nav.addView(navButton("APP", "apps"), LinearLayout.LayoutParams(0, dp(42), 1f))
+        nav.addView(navButton("WIDGET", "widgets"), LinearLayout.LayoutParams(0, dp(42), 1f))
+        nav.addView(navButton("THÔNG BÁO", "notifications"), LinearLayout.LayoutParams(0, dp(42), 1f))
+        nav.addView(navButton("TOOLS", "tools"), LinearLayout.LayoutParams(0, dp(42), 1f))
         root.addView(nav)
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -88,7 +90,106 @@ class MainActivity : Activity() {
 
     private fun renderCurrentTab() {
         content.removeAllViews()
-        if (currentTab == "display") renderDisplayTab() else renderAppsTab()
+        when (currentTab) {
+            "display" -> renderDisplayTab()
+            "widgets" -> renderWidgetsTab()
+            "notifications" -> renderNotificationsTab()
+            "tools" -> renderToolsTab()
+            else -> renderAppsTab()
+        }
+    }
+
+    private fun renderWidgetsTab() {
+        content.addView(infoText("Bảng widget Android: thêm và sắp xếp các widget được hệ thống cho phép."))
+        content.addView(Button(this).apply {
+            text = "Mở bảng widget"
+            isAllCaps = false
+            setOnClickListener { startActivity(Intent(this@MainActivity, WidgetBoardActivity::class.java)) }
+        })
+        content.addView(infoText("Widget được lưu trên thiết bị. Khả năng hiển thị trên màn hình ngoài phụ thuộc cơ chế cover screen của Samsung và từng widget."))
+    }
+
+    private fun renderNotificationsTab() {
+        content.addView(TextView(this).apply {
+            text = "TRUNG TÂM THÔNG BÁO"
+            textSize = 15f
+            setTextColor(0xFFFFFFFF.toInt())
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        content.addView(Button(this).apply {
+            text = "Cấp quyền đọc thông báo"
+            isAllCaps = false
+            setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        })
+        val entries = CoverNotificationListener.snapshot
+        if (entries.isEmpty()) {
+            content.addView(infoText("Chưa có thông báo được đọc. Hãy cấp quyền truy cập thông báo cho DuyKhai Cover."))
+        } else {
+            entries.forEach { entry ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), dp(9), dp(10), dp(9))
+                    setBackgroundColor(0xFF1A202B.toInt())
+                    addView(TextView(this@MainActivity).apply {
+                        text = entry.appName
+                        textSize = 11f
+                        setTextColor(0xFF75B7FF.toInt())
+                    })
+                    addView(TextView(this@MainActivity).apply {
+                        text = entry.title.ifBlank { "(Không có tiêu đề)" }
+                        textSize = 14f
+                        setTextColor(0xFFFFFFFF.toInt())
+                    })
+                    addView(TextView(this@MainActivity).apply {
+                        text = entry.text
+                        textSize = 12f
+                        setTextColor(0xFFB9C4D4.toInt())
+                        maxLines = 4
+                    })
+                    setOnClickListener {
+                        runCatching { entry.contentIntent?.send() }
+                            .onFailure {
+                                Toast.makeText(this@MainActivity, "Không mở được thông báo này", Toast.LENGTH_SHORT).show()
+                            }
+                    }
+                }
+                content.addView(card, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) })
+            }
+        }
+        content.addView(Button(this).apply {
+            text = "Làm mới"
+            isAllCaps = false
+            setOnClickListener { renderNotificationsTab() }
+        })
+    }
+
+    private fun renderToolsTab() {
+        content.addView(TextView(this).apply {
+            text = "CÔNG CỤ HỆ THỐNG"
+            textSize = 15f
+            setTextColor(0xFFFFFFFF.toInt())
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        val actions: List<Pair<String, () -> Unit>> = listOf(
+            "Chẩn đoán màn hình" to {
+                currentTab = "display"
+                renderCurrentTab()
+            },
+            "Quyền Trợ năng" to { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+            "Quyền đọc thông báo" to { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+            "Cài đặt hiển thị" to { startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS)) },
+            "Cài đặt nhà phát triển" to { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+        )
+        actions.forEach { (label, action) ->
+            content.addView(Button(this).apply {
+                text = label
+                isAllCaps = false
+                setOnClickListener { action() }
+            })
+        }
+        content.addView(infoText("ADB/Shizuku, phản chiếu màn hình, điều khiển cảm ứng và AI Bubble sẽ được triển khai thành các module riêng. Chúng chưa được bật trong bản build này."))
     }
 
     private fun renderAppsTab() {
