@@ -3,16 +3,19 @@ package vn.duykhai.coverlauncher
 import android.app.Activity
 import android.app.ActivityOptions
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+
+private const val COVER_DISPLAY_ID = 1
 
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,9 +35,17 @@ class MainActivity : Activity() {
             textSize = 21f
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(14))
+            setPadding(0, 0, 0, dp(10))
         }
         root.addView(heading)
+
+        val setup = Button(this).apply {
+            text = "Bật quyền Trợ năng"
+            setOnClickListener {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        }
+        root.addView(setup)
 
         val scroll = ScrollView(this)
         val grid = GridLayout(this).apply {
@@ -44,8 +55,7 @@ class MainActivity : Activity() {
         }
 
         val apps = packageManager.queryIntentActivities(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
-            0
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
         ).distinctBy { it.activityInfo.packageName }
             .sortedBy { it.loadLabel(packageManager).toString().lowercase() }
 
@@ -57,7 +67,7 @@ class MainActivity : Activity() {
                 setPadding(dp(4), dp(10), dp(4), dp(10))
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { launchOnCurrentDisplay(info.packageName) }
+                setOnClickListener { launchApp(info.packageName) }
             }
 
             val icon = ImageView(this).apply {
@@ -85,14 +95,6 @@ class MainActivity : Activity() {
             grid.addView(item, cell)
         }
 
-        if (apps.isEmpty()) {
-            val empty = TextView(this).apply {
-                text = "Không tìm thấy ứng dụng có thể mở."
-                setTextColor(0xFFFFFFFF.toInt())
-            }
-            root.addView(empty)
-        }
-
         scroll.addView(grid)
         root.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
@@ -100,25 +102,29 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
-    private fun launchOnCurrentDisplay(packageName: String) {
-        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-        if (launchIntent == null) {
+    private fun launchApp(packageName: String) {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)
+        if (intent == null) {
             Toast.makeText(this, "Không thể mở ứng dụng này", Toast.LENGTH_SHORT).show()
             return
         }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
 
         try {
-            val displayId = display?.displayId
             val options = ActivityOptions.makeBasic()
-            if (displayId != null && displayId != 0) {
-                options.launchDisplayId = displayId
+                .setLaunchDisplayId(COVER_DISPLAY_ID)
+                .toBundle()
+            val service = CoverLaunchAccessibility.instance
+            if (service != null) {
+                service.startActivity(intent, options)
+            } else {
+                startActivity(intent, options)
+                Toast.makeText(this, "Chưa bật Trợ năng; nếu Samsung chặn, hãy bật quyền rồi thử lại.", Toast.LENGTH_LONG).show()
             }
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(launchIntent, options.toBundle())
         } catch (error: Exception) {
             Toast.makeText(
                 this,
-                "Firmware không cho phép mở ứng dụng trên màn hình hiện tại: ${error.localizedMessage}",
+                "Không mở được trên màn hình ngoài: ${error.localizedMessage ?: error.javaClass.simpleName}",
                 Toast.LENGTH_LONG
             ).show()
         }
