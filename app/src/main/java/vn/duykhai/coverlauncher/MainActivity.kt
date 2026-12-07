@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private var currentTab = "apps"
     private var searchText = ""
     private lateinit var content: LinearLayout
+    private lateinit var appGrid: GridLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,10 +100,6 @@ class MainActivity : Activity() {
             setPadding(dp(12), 0, dp(12), 0)
             setBackgroundColor(0xFF202633.toInt())
             setText(searchText)
-            addTextChangedListener(SimpleTextWatcher { value ->
-                searchText = value
-                renderAppGrid()
-            })
         }
         content.addView(search, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
@@ -129,16 +126,26 @@ class MainActivity : Activity() {
         })
 
         val scroll = ScrollView(this)
-        val grid = GridLayout(this).apply {
+        appGrid = GridLayout(this).apply {
             columnCount = 4
             alignmentMode = GridLayout.ALIGN_BOUNDS
             useDefaultMargins = true
         }
-        scroll.addView(grid)
+        scroll.addView(appGrid)
         content.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
+        search.addTextChangedListener(SimpleTextWatcher { value ->
+            searchText = value
+            populateAppGrid()
+        })
+        populateAppGrid()
+    }
+
+    private fun populateAppGrid() {
+        if (!::appGrid.isInitialized) return
+        appGrid.removeAllViews()
         val apps = packageManager.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
         ).distinctBy { it.activityInfo.packageName }
@@ -163,7 +170,7 @@ class MainActivity : Activity() {
                         if (isFavorite(packageName)) "Đã thêm yêu thích" else "Đã bỏ yêu thích",
                         Toast.LENGTH_SHORT
                     ).show()
-                    renderAppGrid()
+                    populateAppGrid()
                     true
                 }
             }
@@ -181,143 +188,16 @@ class MainActivity : Activity() {
                 setTextColor(0xFFF4F5F7.toInt())
                 setPadding(0, dp(5), 0, 0)
             })
-            grid.addView(item, GridLayout.LayoutParams().apply {
+            appGrid.addView(item, GridLayout.LayoutParams().apply {
                 width = 0
                 height = ViewGroup.LayoutParams.WRAP_CONTENT
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             })
         }
-        if (apps.isEmpty()) {
-            content.addView(TextView(this).apply {
-                text = "Không tìm thấy ứng dụng."
-                setTextColor(0xFFB9C4D4.toInt())
-            })
-        }
     }
 
     private fun renderAppGrid() {
-        if (currentTab != "apps") return
-        val oldSearch = searchText
-        renderAppsTab()
-        searchText = oldSearch
+        populateAppGrid()
     }
 
-    private fun renderDisplayTab() {
-        val displays = displayManager.displays.sortedBy { it.displayId }
-        content.addView(TextView(this).apply {
-            text = "CHẨN ĐOÁN MÀN HÌNH"
-            textSize = 15f
-            setTextColor(0xFFFFFFFF.toInt())
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        })
-        content.addView(TextView(this).apply {
-            text = "Chọn màn hình đích để thử mở ứng dụng. Android/Samsung có thể không công khai màn hình cover như một display riêng."
-            textSize = 12f
-            setTextColor(0xFFB9C4D4.toInt())
-            setPadding(0, dp(6), 0, dp(10))
-        })
-        if (displays.isEmpty()) {
-            content.addView(infoText("Android không trả về display nào."))
-            return
-        }
-        displays.forEach { display ->
-            val metrics = DisplayDiagnostics.describe(display)
-            val isSelected = display.displayId == selectedDisplayId
-            content.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(9), dp(10), dp(9))
-                setBackgroundColor(if (isSelected) 0xFF26354A.toInt() else 0xFF1A202B.toInt())
-                addView(TextView(this@MainActivity).apply {
-                    text = (if (isSelected) "✓ ĐANG CHỌN • " else "") + displayLabel(display)
-                    textSize = 14f
-                    setTextColor(0xFFFFFFFF.toInt())
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                })
-                addView(TextView(this@MainActivity).apply {
-                    text = metrics
-                    textSize = 11f
-                    setTextColor(0xFFB9C4D4.toInt())
-                    setPadding(0, dp(5), 0, dp(5))
-                })
-                addView(Button(this@MainActivity).apply {
-                    text = if (isSelected) "Đang chọn" else "Chọn màn hình này"
-                    isAllCaps = false
-                    isEnabled = !isSelected
-                    setOnClickListener {
-                        selectedDisplayId = display.displayId
-                        renderDisplayTab()
-                    }
-                })
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) })
-        }
-        content.addView(Button(this).apply {
-            text = "Mở cài đặt Trợ năng"
-            isAllCaps = false
-            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        })
-        content.addView(Button(this).apply {
-            text = "Làm mới danh sách màn hình"
-            isAllCaps = false
-            setOnClickListener { renderDisplayTab() }
-        })
-    }
-
-    private fun launchApp(packageName: String) {
-        val intent = packageManager.getLaunchIntentForPackage(packageName)
-        if (intent == null) {
-            Toast.makeText(this, "Không thể mở ứng dụng này", Toast.LENGTH_SHORT).show()
-            return
-        }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        try {
-            if (selectedDisplayId == Display.DEFAULT_DISPLAY) {
-                startActivity(intent)
-            } else {
-                val options = ActivityOptions.makeBasic().setLaunchDisplayId(selectedDisplayId).toBundle()
-                startActivity(intent, options)
-            }
-        } catch (error: Exception) {
-            Toast.makeText(
-                this,
-                "Samsung/Android từ chối mở trên display đã chọn: ${error.localizedMessage ?: error.javaClass.simpleName}",
-                Toast.LENGTH_LONG
-            ).show()
-        }
-    }
-
-    private fun findDisplay(id: Int): Display? =
-        displayManager.displays.firstOrNull { it.displayId == id }
-
-    private fun displayLabel(display: Display): String =
-        "${display.name} (ID ${display.displayId})"
-
-    private fun infoText(value: String) = TextView(this).apply {
-        text = value
-        setTextColor(0xFFB9C4D4.toInt())
-        setPadding(0, dp(8), 0, dp(8))
-    }
-
-    private fun isFavorite(packageName: String) =
-        prefs.getStringSet("favorites", emptySet())?.contains(packageName) == true
-
-    private fun toggleFavorite(packageName: String) {
-        val values = prefs.getStringSet("favorites", emptySet())?.toMutableSet() ?: mutableSetOf()
-        if (!values.add(packageName)) values.remove(packageName)
-        prefs.edit().putStringSet("favorites", values).apply()
-    }
-
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
-}
-
-private class SimpleTextWatcher(val changed: (String) -> Unit) :
-    android.text.TextWatcher {
-    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-        changed(s?.toString().orEmpty())
-    }
-    override fun afterTextChanged(s: android.text.Editable?) = Unit
-}
